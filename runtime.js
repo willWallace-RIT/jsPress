@@ -3,6 +3,8 @@ import {
   compressBlock,
   decompressBlock,
   parseDoublePackedFile,
+  indexFilesToDoublePack,
+  generateProjectIndexHtml,
 } from "./codec.js";
 
 export class DoublePackRuntime {
@@ -10,10 +12,9 @@ export class DoublePackRuntime {
     this.compress = options.compress || compressBlock;
     this.decompress = options.decompress || decompressBlock;
 
-    this.files = new Map(); // fileId -> ParsedDoublePackedFile
+    this.files = new Map();
     this.globals = { ...(options.globals || {}) };
 
-    // The stack itself lives compressed as text; stackMarker tracks active position
     this.compressedStack = this.compress(JSON.stringify([]));
     this.stackMarker = {
       depth: 0,
@@ -21,9 +22,9 @@ export class DoublePackRuntime {
       lastAction: "INIT",
     };
 
-    // Temporary single-function buffer (unpacked on demand, disposed right after run)
     this.activeFunctionBuffer = null;
     this.traceLog = [];
+    this.generatedProject = null;
   }
 
   recordTrace(event, detail = {}) {
@@ -45,6 +46,45 @@ export class DoublePackRuntime {
     return parsed;
   }
 
+  /**
+   * Indexes and packs incoming .js / .html / text files, registers them in this
+   * runtime, and builds a new project file map including a generated index.html
+   * with jumpForward, jumpBack, and runFullDemoSequence wired in.
+   */
+  convertFolderToProject(inputFiles, options = {}) {
+    const title = options.title || "Indexed Double-Pack Project";
+    const indexed = indexFilesToDoublePack(inputFiles, this.compress);
+
+    for (const pf of indexed.packedFiles) {
+      this.registerPackedFile(pf.packedText);
+    }
+
+    const generatedIndexHtml = generateProjectIndexHtml(indexed, title);
+
+    const projectFiles = {
+      "index.html": generatedIndexHtml,
+    };
+
+    for (const pf of indexed.packedFiles) {
+      projectFiles[`packed/${pf.fileId}.dp.txt`] = pf.packedText;
+    }
+
+    projectFiles["project-index.json"] = JSON.stringify(indexed.index, null, 2);
+
+    this.generatedProject = {
+      title,
+      index: indexed.index,
+      files: projectFiles,
+    };
+
+    this.recordTrace("FOLDER_CONVERTED_AND_INDEXED", {
+      fileCount: indexed.fileCount,
+      insertedFiles: Object.keys(projectFiles),
+    });
+
+    return this.generatedProject;
+  }
+
   listFiles() {
     return Array.from(this.files.values()).map((f) => ({
       fileId: f.fileId,
@@ -52,9 +92,6 @@ export class DoublePackRuntime {
     }));
   }
 
-  /**
-   * Decompresses the stored stack string into an array of frames.
-   */
   readDecompressedStack() {
     const rawJson = this.decompress(this.compressedStack);
     if (!rawJson) return [];
@@ -62,9 +99,6 @@ export class DoublePackRuntime {
     return Array.isArray(parsed) ? parsed : [];
   }
 
-  /**
-   * Re-compresses the stack array and updates the live stackMarker.
-   */
   writeCompressedStack(frames, lastAction = "STACK_UPDATE") {
     this.compressedStack = this.compress(JSON.stringify(frames));
     const top = frames.length > 0 ? frames[frames.length - 1] : null;
@@ -82,10 +116,6 @@ export class DoublePackRuntime {
     };
   }
 
-  /**
-   * Unpacks a single function from a registered double-packed file without
-   * decompressing sibling functions in that file.
-   */
   unpackFunctionOnly(fileId, fnName) {
     const file = this.files.get(fileId);
     if (!file) {
@@ -117,10 +147,6 @@ export class DoublePackRuntime {
     }
   }
 
-  /**
-   * Pushes a return frame onto the compressed stack and jumps forward into
-   * (targetFile, targetFn), unpacking & disposing that function.
-   */
   async jumpForward(targetFile, targetFn, options = {}) {
     const {
       args = {},
@@ -144,9 +170,6 @@ export class DoublePackRuntime {
     return this.executeAt(targetFile, targetFn, args, executor);
   }
 
-  /**
-   * Decompresses the stack, pops the top frame, and jumps back to its returnFile/returnFn.
-   */
   async jumpBack(returnPayload = {}, executor = null) {
     const frames = this.readDecompressedStack();
     if (frames.length === 0) {
@@ -184,10 +207,6 @@ export class DoublePackRuntime {
     );
   }
 
-  /**
-   * Executes a single unpacked function body and immediately disposes it.
-   * The function source can return { nextJump, returnBack, output, globalsPatch }.
-   */
   async executeAt(fileId, fnName, args = {}, customExecutor = null) {
     const sourceText = this.unpackFunctionOnly(fileId, fnName);
 
@@ -213,7 +232,6 @@ export class DoublePackRuntime {
       if (typeof customExecutor === "function") {
         result = await customExecutor({ fileId, fnName, sourceText, api });
       } else {
-        // Evaluates function body text expecting it to return a result object
         const fn = new Function("api", `"use strict";\n${sourceText}`);
         result = await fn(api);
       }
@@ -251,10 +269,6 @@ export class DoublePackRuntime {
     }
   }
 
-  /**
-   * Binds browser DOM/window jump events so external UI or scripts can trigger
-   * jumpForward / jumpBack directly through the browser runtime.
-   */
   attachBrowserJumpListeners(target = typeof window !== "undefined" ? window : null) {
     if (!target || typeof target.addEventListener !== "function") return;
 
