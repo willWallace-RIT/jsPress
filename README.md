@@ -1,7 +1,7 @@
-#Double-Pack Unpack & Dispose Runtime (demo-mist + decompress.js)
+# Double-Pack Unpack & Dispose Runtime (demo-mist + decompress.js)
 
 A zero-dependency JavaScript/HTML runtime experiment built around double-packed compressed units (file-level container + per-function compressed payloads), unpack-and-dispose execution, a compressed call stack tracked by a live stack marker and shared globals, a folder/file converter for .js and .html, and a supplemental decompress.js script that can be loaded as a plain <script> tag with a ☰ Unpress hamburger drawer.
-Architecture Overview
+## Architecture Overview
  * Double-Pack Format (@DPFILE / @FN)
    * A packed file header (@DPFILE id=<id> fns=<fn1,fn2,...>) declares a file unit and its available functions without decompressing everything upfront.
    * Each function section (@FN name=<fnName>) holds its own compressed body payload so only the requested function needs to be decompressed when jumping into it.
@@ -22,10 +22,10 @@ Project Layout
     ├── age-channel.js  # Double-packed file: channelEntry & bookInspect
     └── gear-room.js    # Double-packed file: roomScan & alignGears
 
-#Running Locally
+## Running Locally
 Because index.html and demo-mist/*.js use ES module imports (type="module"), serve the directory over a local HTTP server rather than opening file:// directly:
 `npx serve .`
-# or
+## or
 `python3 -m http.server 8080`
 
 Open the local URL in a browser to:
@@ -42,7 +42,7 @@ decompress.js is wrapped for both ES module imports and classic <script> tags (U
 </script>
 <script src="decompress.js" data-auto-mount="true" data-button-label="☰ Unpress"></script>
 ```
-What decompress.js Provides
+## What decompress.js Provides
  * unpressHierarchy(source, options): Walks strings (@DPFILE or compressed/plain text), runtime instances with .files, arrays, or nested objects, decompressing every unit into an inspection report (hierarchyTree and unpressedFiles).
  * runUnpressedInspection(report, targetPath, fnName, args): Executes a specific unpressed function or combined unpressed file standalone for inspection without mutating the compressed call stack.
  * mountDecompressHamburger(getHierarchySource, options): Mounts a ☰ Unpress button and collapsible drawer to unpress the full hierarchy, browse files/functions, preview unpressed code, and run unpressed units on demand.
