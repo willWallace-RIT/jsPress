@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Double-Pack Jump Runtime & Demo Myst</title>
+  <title>Double-Pack Jump Runtime & Folder Converter</title>
   <style>
     :root {
       color-scheme: dark;
@@ -34,7 +34,7 @@
     }
     main {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
       gap: 16px;
       padding: 16px 20px;
     }
@@ -69,7 +69,7 @@
       padding: 7px 9px;
     }
     textarea {
-      min-height: 110px;
+      min-height: 95px;
       resize: vertical;
     }
     .row {
@@ -112,7 +112,7 @@
     <div>
       <strong>Double-Pack Unpack &amp; Dispose Runtime</strong>
       <div style="font-size:0.78rem;color:var(--muted)">
-        File → Function decompression • Compressed call stack + live marker + globals • Multi-file <code>demo-mist/</code>
+        Folder → Double-Pack Indexer (.js &amp; .html) • Generated project <code>index.html</code> with jump/demo sequence
       </div>
     </div>
     <div class="row">
@@ -129,7 +129,7 @@
     <section>
       <h2>1. Demo Myst (Multi-File Jump &amp; Stack)</h2>
       <div class="row">
-        <button class="primary" id="btnRunDemo">Run Full Demo Myst Sequence</button>
+        <button class="primary" id="btnRunDemo">Run Full Demo Sequence</button>
         <button id="btnJumpForward">Jump Forward</button>
         <button id="btnJumpBack">Jump Back (Unpack Stack)</button>
         <button id="btnReset">Reset Runtime</button>
@@ -152,44 +152,54 @@
         <pre id="stackView"></pre>
       </label>
       <label>
-        Compressed Stack Payload (Raw Text)
+        Compressed Stack Payload
         <pre id="compressedStackView"></pre>
       </label>
     </section>
 
-    <!-- Panel 2: Convert Pre-Existing File into Double-Pack Format -->
+    <!-- Panel 2: Folder / Multi-File (.js + .html) to Double-Pack Converter -->
     <section>
-      <h2>2. Pack Existing File → Double-Pack Format</h2>
-      <div class="row">
-        <label style="flex:1">
-          File ID
-          <input id="packFileId" value="custom_chamber" />
-        </label>
-        <label style="flex:1">
-          Function Name
-          <input id="packFnName" value="inspectPedestal" />
-        </label>
-      </div>
+      <h2>2. Folder → Double-Pack Converter (.js &amp; .html)</h2>
       <label>
-        Existing Function Code / Text to Compress
-        <textarea id="packFnSource">const msg = "Pedestal runes glow faintly: " + (api.args.hint || "none");
-api.globals.lastChamber = api.fileId;
-return { output: msg, globalsPatch: { pedestalExamined: true } };</textarea>
+        Select Folder or Multiple .js / .html Files
+        <input type="file" id="folderFileInput" multiple webkitdirectory directory />
       </label>
       <div class="row">
-        <button class="primary" id="btnBuildPack">Build Double-Packed Output</button>
-        <button id="btnRegisterPack">Register &amp; Jump Into It</button>
+        <label style="flex:1">
+          New File Path (.js or .html)
+          <input id="newFilePath" value="scenes/room_panel.html" />
+        </label>
+        <label style="flex:1">
+          Generated Project Title
+          <input id="projectTitleInput" value="Myst Packed Sub-Project" />
+        </label>
       </div>
       <label>
-        Double-Packed Output (@DPFILE / @FN)
-        <pre id="packedOutputView"></pre>
+        File Content (.js function/script or .html markup)
+        <textarea id="newFileContent">&lt;section class="panel"&gt;
+  &lt;h3&gt;Sluice Control Panel&lt;/h3&gt;
+  &lt;p&gt;Pressure gauge at 74 PSI.&lt;/p&gt;
+&lt;/section&gt;</textarea>
+      </label>
+      <div class="row">
+        <button id="btnAddQueuedFile">Queue File</button>
+        <button class="primary" id="btnConvertFolder">Convert &amp; Index into Project</button>
+        <button id="btnDownloadIndex">Download Generated index.html</button>
+      </div>
+      <label>
+        Queued Input Files (.js / .html)
+        <pre id="queuedFilesView"></pre>
+      </label>
+      <label>
+        Inserted Project index.html Preview
+        <pre id="generatedIndexView"></pre>
       </label>
     </section>
 
-    <!-- Panel 3: Unpack / Dispose & Execution Trace -->
+    <!-- Panel 3: Unpack / Dispose Trace -->
     <section style="grid-column: 1 / -1;">
       <h2>3. Unpack-and-Dispose Trace Log</h2>
-      <pre id="traceView" style="max-height: 260px;"></pre>
+      <pre id="traceView" style="max-height: 240px;"></pre>
     </section>
   </main>
 
@@ -197,13 +207,10 @@ return { output: msg, globalsPatch: { pedestalExamined: true } };</textarea>
     import {
       compressBlock as moduleCompress,
       decompressBlock as moduleDecompress,
-      buildDoublePackedFile as moduleBuildPack,
     } from "./codec.js";
     import { DoublePackRuntime as ModuleRuntime } from "./runtime.js";
     import { registerDemoMyst, runDemoMystSequence } from "./demo-mist/index.js";
 
-    // Inline fallback codec & runtime directly inside index.html so it can run
-    // even when toggled off from external codec.js/runtime.js.
     function inlineCompress(input) {
       if (!input) return "";
       let out = "";
@@ -245,38 +252,76 @@ return { output: msg, globalsPatch: { pedestalExamined: true } };</textarea>
     const statusBadge = document.getElementById("statusBadge");
     const stackView = document.getElementById("stackView");
     const compressedStackView = document.getElementById("compressedStackView");
-    const packedOutputView = document.getElementById("packedOutputView");
+    const queuedFilesView = document.getElementById("queuedFilesView");
+    const generatedIndexView = document.getElementById("generatedIndexView");
     const traceView = document.getElementById("traceView");
+    const jumpFileSelect = document.getElementById("jumpFileSelect");
+    const jumpFnInput = document.getElementById("jumpFnInput");
 
     let runtime;
+    let queuedFiles = [
+      {
+        path: "scripts/valve_logic.js",
+        content: `function turnValve(delta) {\n  return "Valve rotated by " + (delta || 15) + " deg";\n}\nreturn turnValve(30);`
+      },
+      {
+        path: "pages/observatory.html",
+        content: `<div><h4>Observatory Dome</h4><p>Star chart lens aligned.</p></div>`
+      }
+    ];
+
+    function syncTargetSelect() {
+      const currentVal = jumpFileSelect.value;
+      jumpFileSelect.innerHTML = "";
+      for (const f of runtime.listFiles()) {
+        const opt = document.createElement("option");
+        opt.value = f.fileId;
+        opt.textContent = `${f.fileId} [${f.fns.join(", ")}]`;
+        jumpFileSelect.appendChild(opt);
+      }
+      if (currentVal && Array.from(jumpFileSelect.options).some((o) => o.value === currentVal)) {
+        jumpFileSelect.value = currentVal;
+      }
+    }
+
+    function renderQueuedFiles() {
+      queuedFilesView.textContent = JSON.stringify(
+        queuedFiles.map((f) => ({ path: f.path, bytes: f.content.length })),
+        null,
+        2
+      );
+    }
 
     function createActiveRuntime() {
       const useModules = useModuleCheckbox.checked;
-      statusBadge.textContent = useModules ? "Mode: codec.js + runtime.js" : "Mode: Inline index.html";
-
+      statusBadge.textContent = useModules ? "Mode: codec.js + runtime.js" : "Mode: Inline fallback";
       const rt = new ModuleRuntime({
         compress: useModules ? moduleCompress : inlineCompress,
         decompress: useModules ? moduleDecompress : inlineDecompress,
-        globals: { mode: useModules ? "external-modules" : "inline-fallback" },
+        globals: { mode: useModules ? "external-modules" : "inline-fallback" }
       });
-
       rt.attachBrowserJumpListeners(window);
       registerDemoMyst(rt);
       return rt;
     }
 
     function refreshViews(lastResult = null) {
+      syncTargetSelect();
+      renderQueuedFiles();
       stackView.textContent = JSON.stringify(
         {
           stackMarker: runtime.stackMarker,
           globals: runtime.globals,
           activeFunctionBuffer: runtime.activeFunctionBuffer,
-          lastResult,
+          lastResult
         },
         null,
         2
       );
       compressedStackView.textContent = runtime.compressedStack;
+      if (runtime.generatedProject?.files?.["index.html"]) {
+        generatedIndexView.textContent = runtime.generatedProject.files["index.html"];
+      }
       traceView.textContent = runtime.traceLog
         .slice(-30)
         .map((entry) => JSON.stringify(entry))
@@ -302,12 +347,12 @@ return { output: msg, globalsPatch: { pedestalExamined: true } };</textarea>
     });
 
     document.getElementById("btnJumpForward").addEventListener("click", async () => {
-      const fileId = document.getElementById("jumpFileSelect").value;
-      const fnName = document.getElementById("jumpFnInput").value.trim() || "channelEntry";
+      const fileId = jumpFileSelect.value;
+      const fnName = jumpFnInput.value.trim() || "channelEntry";
       const res = await runtime.jumpForward(fileId, fnName, {
         args: { source: "manual-ui" },
         returnFile: "mist_age_channel",
-        returnFn: "bookInspect",
+        returnFn: "bookInspect"
       });
       refreshViews(res);
     });
@@ -317,38 +362,49 @@ return { output: msg, globalsPatch: { pedestalExamined: true } };</textarea>
       refreshViews(res);
     });
 
-    function buildCurrentPack() {
-      const fileId = document.getElementById("packFileId").value.trim() || "custom_file";
-      const fnName = document.getElementById("packFnName").value.trim() || "customFn";
-      const body = document.getElementById("packFnSource").value;
-      const builder = useModuleCheckbox.checked
-        ? moduleBuildPack
-        : (id, map) => {
-            const lines = [`@DPFILE id=${id} fns=${Object.keys(map).join(",")}`];
-            for (const [k, v] of Object.entries(map)) {
-              lines.push(`@FN name=${k}`);
-              lines.push(inlineCompress(String(v)));
-            }
-            return lines.join("\n");
-          };
-      const packed = builder(fileId, { [fnName]: body });
-      packedOutputView.textContent = packed;
-      return { fileId, fnName, packed };
-    }
-
-    document.getElementById("btnBuildPack").addEventListener("click", () => {
-      buildCurrentPack();
+    document.getElementById("folderFileInput").addEventListener("change", async (ev) => {
+      const picked = Array.from(ev.target.files || []).filter((file) =>
+        /\.(js|mjs|html|htm|txt)$/i.test(file.name)
+      );
+      for (const file of picked) {
+        const text = await file.text();
+        queuedFiles.push({
+          path: file.webkitRelativePath || file.name,
+          content: text
+        });
+      }
+      renderQueuedFiles();
     });
 
-    document.getElementById("btnRegisterPack").addEventListener("click", async () => {
-      const { fileId, fnName, packed } = buildCurrentPack();
-      runtime.registerPackedFile(packed);
-      const res = await runtime.jumpForward(fileId, fnName, {
-        args: { hint: "packed-in-browser" },
-        returnFile: "mist_age_channel",
-        returnFn: "bookInspect",
+    document.getElementById("btnAddQueuedFile").addEventListener("click", () => {
+      const path = document.getElementById("newFilePath").value.trim();
+      const content = document.getElementById("newFileContent").value;
+      if (!path) return;
+      queuedFiles.push({ path, content });
+      renderQueuedFiles();
+    });
+
+    document.getElementById("btnConvertFolder").addEventListener("click", () => {
+      const title = document.getElementById("projectTitleInput").value.trim() || "Indexed Project";
+      const project = runtime.convertFolderToProject(queuedFiles, { title });
+      refreshViews({
+        convertedFiles: project.index.length,
+        insertedFiles: Object.keys(project.files)
       });
-      refreshViews(res);
+    });
+
+    document.getElementById("btnDownloadIndex").addEventListener("click", () => {
+      if (!runtime.generatedProject?.files?.["index.html"]) {
+        const title = document.getElementById("projectTitleInput").value.trim() || "Indexed Project";
+        runtime.convertFolderToProject(queuedFiles, { title });
+      }
+      const blob = new Blob([runtime.generatedProject.files["index.html"]], { type: "text/html" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "index.html";
+      a.click();
+      URL.revokeObjectURL(url);
     });
   </script>
 </body>
