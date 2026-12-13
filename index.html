@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Double-Pack Jump Runtime & Demo Myst</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #111317;
+      --panel: #191d24;
+      --border: #2c3340;
+      --text: #e6ebf2;
+      --muted: #9aa5b8;
+      --accent: #58a6ff;
+      --ok: #3fb950;
+    }
+    body {
+      margin: 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      background: #14181f;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    main {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 16px;
+      padding: 16px 20px;
+    }
+    section {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    h2 {
+      margin: 0;
+      font-size: 0.95rem;
+      color: var(--accent);
+    }
+    label {
+      font-size: 0.8rem;
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    input, select, textarea, button {
+      font-family: inherit;
+      font-size: 0.82rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #0f1217;
+      color: var(--text);
+      padding: 7px 9px;
+    }
+    textarea {
+      min-height: 110px;
+      resize: vertical;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    button {
+      background: #212a38;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #2b374a;
+    }
+    button.primary {
+      background: #1f4e8c;
+      border-color: #3673c4;
+    }
+    pre {
+      margin: 0;
+      background: #0d1015;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+      font-size: 0.76rem;
+      overflow: auto;
+      max-height: 220px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .badge {
+      font-size: 0.75rem;
+      color: var(--ok);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <strong>Double-Pack Unpack &amp; Dispose Runtime</strong>
+      <div style="font-size:0.78rem;color:var(--muted)">
+        File → Function decompression • Compressed call stack + live marker + globals • Multi-file <code>demo-mist/</code>
+      </div>
+    </div>
+    <div class="row">
+      <label style="flex-direction:row;align-items:center;gap:6px;">
+        <input type="checkbox" id="useModuleCodec" checked />
+        Use <code>codec.js</code> &amp; <code>runtime.js</code> modules
+      </label>
+      <span class="badge" id="statusBadge">Ready</span>
+    </div>
+  </header>
+
+  <main>
+    <!-- Panel 1: Demo Myst Jump Controls -->
+    <section>
+      <h2>1. Demo Myst (Multi-File Jump &amp; Stack)</h2>
+      <div class="row">
+        <button class="primary" id="btnRunDemo">Run Full Demo Myst Sequence</button>
+        <button id="btnJumpForward">Jump Forward</button>
+        <button id="btnJumpBack">Jump Back (Unpack Stack)</button>
+        <button id="btnReset">Reset Runtime</button>
+      </div>
+      <div class="row">
+        <label style="flex:1">
+          Target File
+          <select id="jumpFileSelect">
+            <option value="mist_age_channel">mist_age_channel</option>
+            <option value="mist_gear_room">mist_gear_room</option>
+          </select>
+        </label>
+        <label style="flex:1">
+          Target Function
+          <input id="jumpFnInput" value="channelEntry" />
+        </label>
+      </div>
+      <label>
+        Stack Marker &amp; Globals
+        <pre id="stackView"></pre>
+      </label>
+      <label>
+        Compressed Stack Payload (Raw Text)
+        <pre id="compressedStackView"></pre>
+      </label>
+    </section>
+
+    <!-- Panel 2: Convert Pre-Existing File into Double-Pack Format -->
+    <section>
+      <h2>2. Pack Existing File → Double-Pack Format</h2>
+      <div class="row">
+        <label style="flex:1">
+          File ID
+          <input id="packFileId" value="custom_chamber" />
+        </label>
+        <label style="flex:1">
+          Function Name
+          <input id="packFnName" value="inspectPedestal" />
+        </label>
+      </div>
+      <label>
+        Existing Function Code / Text to Compress
+        <textarea id="packFnSource">const msg = "Pedestal runes glow faintly: " + (api.args.hint || "none");
+api.globals.lastChamber = api.fileId;
+return { output: msg, globalsPatch: { pedestalExamined: true } };</textarea>
+      </label>
+      <div class="row">
+        <button class="primary" id="btnBuildPack">Build Double-Packed Output</button>
+        <button id="btnRegisterPack">Register &amp; Jump Into It</button>
+      </div>
+      <label>
+        Double-Packed Output (@DPFILE / @FN)
+        <pre id="packedOutputView"></pre>
+      </label>
+    </section>
+
+    <!-- Panel 3: Unpack / Dispose & Execution Trace -->
+    <section style="grid-column: 1 / -1;">
+      <h2>3. Unpack-and-Dispose Trace Log</h2>
+      <pre id="traceView" style="max-height: 260px;"></pre>
+    </section>
+  </main>
+
+  <script type="module">
+    import {
+      compressBlock as moduleCompress,
+      decompressBlock as moduleDecompress,
+      buildDoublePackedFile as moduleBuildPack,
+    } from "./codec.js";
+    import { DoublePackRuntime as ModuleRuntime } from "./runtime.js";
+    import { registerDemoMyst, runDemoMystSequence } from "./demo-mist/index.js";
+
+    // Inline fallback codec & runtime directly inside index.html so it can run
+    // even when toggled off from external codec.js/runtime.js.
+    function inlineCompress(input) {
+      if (!input) return "";
+      let out = "";
+      for (let i = 0; i < input.length; ) {
+        const ch = input[i];
+        let n = 1;
+        while (i + n < input.length && input[i + n] === ch && n < 9999) n++;
+        const safe = ch === "~" ? "~~" : ch;
+        out += n >= 4 ? `~${n}:${safe}` : safe.repeat(n);
+        i += n;
+      }
+      return out;
+    }
+
+    function inlineDecompress(encoded) {
+      if (!encoded) return "";
+      let out = "";
+      for (let i = 0; i < encoded.length; ) {
+        if (encoded[i] === "~") {
+          if (encoded[i + 1] === "~") {
+            out += "~";
+            i += 2;
+          } else {
+            const c = encoded.indexOf(":", i + 1);
+            const count = Number(encoded.slice(i + 1, c));
+            const target = encoded[c + 1];
+            out += target.repeat(count);
+            i = c + 2;
+          }
+        } else {
+          out += encoded[i];
+          i++;
+        }
+      }
+      return out;
+    }
+
+    const useModuleCheckbox = document.getElementById("useModuleCodec");
+    const statusBadge = document.getElementById("statusBadge");
+    const stackView = document.getElementById("stackView");
+    const compressedStackView = document.getElementById("compressedStackView");
+    const packedOutputView = document.getElementById("packedOutputView");
+    const traceView = document.getElementById("traceView");
+
+    let runtime;
+
+    function createActiveRuntime() {
+      const useModules = useModuleCheckbox.checked;
+      statusBadge.textContent = useModules ? "Mode: codec.js + runtime.js" : "Mode: Inline index.html";
+
+      const rt = new ModuleRuntime({
+        compress: useModules ? moduleCompress : inlineCompress,
+        decompress: useModules ? moduleDecompress : inlineDecompress,
+        globals: { mode: useModules ? "external-modules" : "inline-fallback" },
+      });
+
+      rt.attachBrowserJumpListeners(window);
+      registerDemoMyst(rt);
+      return rt;
+    }
+
+    function refreshViews(lastResult = null) {
+      stackView.textContent = JSON.stringify(
+        {
+          stackMarker: runtime.stackMarker,
+          globals: runtime.globals,
+          activeFunctionBuffer: runtime.activeFunctionBuffer,
+          lastResult,
+        },
+        null,
+        2
+      );
+      compressedStackView.textContent = runtime.compressedStack;
+      traceView.textContent = runtime.traceLog
+        .slice(-30)
+        .map((entry) => JSON.stringify(entry))
+        .join("\n");
+    }
+
+    runtime = createActiveRuntime();
+    refreshViews();
+
+    useModuleCheckbox.addEventListener("change", () => {
+      runtime = createActiveRuntime();
+      refreshViews();
+    });
+
+    document.getElementById("btnReset").addEventListener("click", () => {
+      runtime = createActiveRuntime();
+      refreshViews({ reset: true });
+    });
+
+    document.getElementById("btnRunDemo").addEventListener("click", async () => {
+      const res = await runDemoMystSequence(runtime);
+      refreshViews(res);
+    });
+
+    document.getElementById("btnJumpForward").addEventListener("click", async () => {
+      const fileId = document.getElementById("jumpFileSelect").value;
+      const fnName = document.getElementById("jumpFnInput").value.trim() || "channelEntry";
+      const res = await runtime.jumpForward(fileId, fnName, {
+        args: { source: "manual-ui" },
+        returnFile: "mist_age_channel",
+        returnFn: "bookInspect",
+      });
+      refreshViews(res);
+    });
+
+    document.getElementById("btnJumpBack").addEventListener("click", async () => {
+      const res = await runtime.jumpBack({ manualReturn: true });
+      refreshViews(res);
+    });
+
+    function buildCurrentPack() {
+      const fileId = document.getElementById("packFileId").value.trim() || "custom_file";
+      const fnName = document.getElementById("packFnName").value.trim() || "customFn";
+      const body = document.getElementById("packFnSource").value;
+      const builder = useModuleCheckbox.checked
+        ? moduleBuildPack
+        : (id, map) => {
+            const lines = [`@DPFILE id=${id} fns=${Object.keys(map).join(",")}`];
+            for (const [k, v] of Object.entries(map)) {
+              lines.push(`@FN name=${k}`);
+              lines.push(inlineCompress(String(v)));
+            }
+            return lines.join("\n");
+          };
+      const packed = builder(fileId, { [fnName]: body });
+      packedOutputView.textContent = packed;
+      return { fileId, fnName, packed };
+    }
+
+    document.getElementById("btnBuildPack").addEventListener("click", () => {
+      buildCurrentPack();
+    });
+
+    document.getElementById("btnRegisterPack").addEventListener("click", async () => {
+      const { fileId, fnName, packed } = buildCurrentPack();
+      runtime.registerPackedFile(packed);
+      const res = await runtime.jumpForward(fileId, fnName, {
+        args: { hint: "packed-in-browser" },
+        returnFile: "mist_age_channel",
+        returnFn: "bookInspect",
+      });
+      refreshViews(res);
+    });
+  </script>
+</body>
+</html>
